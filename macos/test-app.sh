@@ -17,6 +17,7 @@ export MACPAD_DATA_DIR="$work"
 mkdir -p "$work/plugins" "$work/plugins-v3"
 sed 's/name="Default Style" styleID="32" fgColor="000000" bgColor="FFFFFF"/name="Default Style" styleID="32" fgColor="000000" bgColor="123456"/' \
 	PowerEditor/src/stylers.model.xml > "$work/Smoke.xml"
+cp -R PowerEditor/Test/FunctionList/bash/quoted_heredoc "$work/"
 xcrun clang -dynamiclib -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -I macos \
 	macos/tests/SelectionPlugin.c -o "$work/plugins/SelectionPlugin.dylib"
 xcrun clang -dynamiclib -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -I macos \

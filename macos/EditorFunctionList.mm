@@ -180,16 +180,18 @@ public:
 };
 }
 
-static BOOL LoadRules(pugi::xml_document &xml, NSURL *url)
+static BOOL LoadRules(pugi::xml_document &xml, NSURL *url, unsigned int options = pugi::parse_default)
 {
 	NSData *data = url ? [NSData dataWithContentsOfURL:url] : nil;
-	return data.length && xml.load_buffer(data.bytes, data.length);
+	return data.length && xml.load_buffer(data.bytes, data.length, options);
 }
 
 NSArray<EditorFunction *> *EditorReadFunctions(NSData *utf8, NSURL *rules, NSProgress *progress)
 {
 	pugi::xml_document xml;
-	if (!utf8.length || !LoadRules(xml, rules))
+	// Extended regular expressions need line breaks to terminate inline comments.
+	constexpr auto parserOptions = pugi::parse_default & ~pugi::parse_wconv_attribute;
+	if (!utf8.length || !LoadRules(xml, rules, parserOptions))
 		return @[];
 	return FunctionReader(utf8, progress).read(xml.child("NotepadPlus").child("functionList").child("parser"));
 }

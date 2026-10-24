@@ -402,14 +402,26 @@ static bool CheckProjectWorkspace(EditorDocumentController *controller, EditorDo
 	return true;
 }
 
-static bool CheckFunctionList()
+static bool CheckFunctionList(NSURL *test)
 {
 	NSString *python = @"# def ignore():\nclass Example:\n    def method(self):\n        pass\n\ndef outside():\n    pass\n";
 	NSURL *rules = [NSBundle.mainBundle URLForResource:@"python" withExtension:@"xml" subdirectory:@"functionList"];
 	NSArray<EditorFunction *> *symbols = EditorReadFunctions([python dataUsingEncoding:NSUTF8StringEncoding], rules, nil);
-	return Check(symbols.count == 2 && [symbols[0].name isEqualToString:@"method(self)"] &&
+	if (!Check(symbols.count == 2 && [symbols[0].name isEqualToString:@"method(self)"] &&
 		[symbols[0].group isEqualToString:@"Example"] && [symbols[1].name isEqualToString:@"outside()"] &&
-		symbols[1].bytePosition == [python rangeOfString:@"outside"].location, "parse class methods and free functions using the bundled Python XML");
+		symbols[1].bytePosition == [python rangeOfString:@"outside"].location, "parse class methods and free functions using the bundled Python XML"))
+		return false;
+
+	NSURL *fixture = [test URLByAppendingPathComponent:@"quoted_heredoc" isDirectory:YES];
+	NSData *bash = [NSData dataWithContentsOfURL:[fixture URLByAppendingPathComponent:@"unitTest"]];
+	NSData *expected = [NSData dataWithContentsOfURL:[fixture URLByAppendingPathComponent:@"unitTest.expected.result"]];
+	if (!Check(bash.length && expected.length, "load the Bash function list fixture"))
+		return false;
+	NSDictionary *result = [NSJSONSerialization JSONObjectWithData:expected options:0 error:nullptr];
+	rules = [NSBundle.mainBundle URLForResource:@"bash" withExtension:@"xml" subdirectory:@"functionList"];
+	symbols = EditorReadFunctions(bash, rules, nil);
+	return Check([[symbols valueForKey:@"name"] isEqualToArray:result[@"leaves"]],
+		"find Bash functions following quoted here-documents");
 }
 
 static bool CheckDocumentMap(EditorDocumentController *controller, EditorDocument *document)
@@ -1594,7 +1606,7 @@ int RunSmokeTest(void)
 		return 1;
 	if (!CheckProjectWorkspace(controller, second, test))
 		return 1;
-	if (!CheckFunctionList() || !CheckDocumentMap(controller, second) || !CheckInsertPanels())
+	if (!CheckFunctionList(test) || !CheckDocumentMap(controller, second) || !CheckInsertPanels())
 		return 1;
 	if (!CheckSplitTabs(controller, second, document))
 		return 1;
