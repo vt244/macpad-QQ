@@ -424,6 +424,43 @@ static bool CheckFunctionList(NSURL *test)
 		"find Bash functions following quoted here-documents");
 }
 
+static NSEvent *GestureScroll(int deltaY, CGScrollPhase phase, CGMomentumScrollPhase momentum)
+{
+	CGEventRef event = CGEventCreateScrollWheelEvent(nullptr, kCGScrollEventUnitPixel, 1, deltaY);
+	CGEventSetIntegerValueField(event, kCGScrollWheelEventScrollPhase, phase);
+	CGEventSetIntegerValueField(event, kCGScrollWheelEventMomentumPhase, momentum);
+	NSEvent *scroll = [NSEvent eventWithCGEvent:event];
+	CFRelease(event);
+	return scroll;
+}
+
+static bool CheckMomentumScrolling()
+{
+	EditorTextView *editor = [[EditorTextView alloc] initWithFrame:NSMakeRect(0, 0, 300, 150)];
+	editor.string = [@"" stringByPaddingToLength:400 withString:@"text\n" startingAtIndex:0];
+	const auto height = static_cast<int>([editor message:SCI_TEXTHEIGHT wParam:0]);
+	const int small = 3 * height / 5;
+	[editor.content scrollWheel:GestureScroll(-small, kCGScrollPhaseBegan, kCGMomentumScrollPhaseNone)];
+	if (!Check([editor message:SCI_GETFIRSTVISIBLELINE] == 0, "retain a sub-line trackpad delta"))
+		return false;
+	[editor.content scrollWheel:GestureScroll(0, kCGScrollPhaseEnded, kCGMomentumScrollPhaseNone)];
+	auto momentum = GestureScroll(-small, static_cast<CGScrollPhase>(0), kCGMomentumScrollPhaseBegin);
+	if (!Check(momentum.momentumPhase == NSEventPhaseBegan, "construct a macOS momentum event"))
+		return false;
+	[editor.content scrollWheel:momentum];
+	if (!Check([editor message:SCI_GETFIRSTVISIBLELINE] == 1, "scroll after the fingers lift"))
+		return false;
+	[editor.content scrollWheel:GestureScroll(-small, static_cast<CGScrollPhase>(0), kCGMomentumScrollPhaseContinue)];
+	if (!Check([editor message:SCI_GETFIRSTVISIBLELINE] == 1, "retain a sub-line momentum delta"))
+		return false;
+	[editor.content scrollWheel:GestureScroll(-small, static_cast<CGScrollPhase>(0), kCGMomentumScrollPhaseContinue)];
+	if (!Check([editor message:SCI_GETFIRSTVISIBLELINE] == 2, "accumulate small momentum deltas"))
+		return false;
+	[editor.content scrollWheel:GestureScroll(0, static_cast<CGScrollPhase>(0), kCGMomentumScrollPhaseEnd)];
+	[editor.content scrollWheel:GestureScroll(-small, kCGScrollPhaseBegan, kCGMomentumScrollPhaseNone)];
+	return Check([editor message:SCI_GETFIRSTVISIBLELINE] == 2, "start a new gesture without the previous momentum");
+}
+
 static bool CheckDocumentMap(EditorDocumentController *controller, EditorDocument *document)
 {
 	ScintillaView *source = controller.focusedDocument.editor;
@@ -1421,7 +1458,7 @@ int RunSmokeTest(void)
 		return 1;
 	EditorResources *resources = EditorResources.shared;
 	NSURL *test = [NSURL fileURLWithPath:directory isDirectory:YES];
-	if (!CheckTools(test))
+	if (!CheckTools(test) || !CheckMomentumScrolling())
 		return 1;
 	NSURL *fixture = [test URLByAppendingPathComponent:@"данные smoke.py"];
 	NSString *source = @"def пример():\r\n    pass\r\n";

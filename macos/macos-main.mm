@@ -18,6 +18,7 @@
 #import "EditorResources.h"
 #import "EditorRun.h"
 #import "EditorSettings.h"
+#import "EditorTextView.h"
 #import "Scintilla.h"
 #import "ScintillaView.h"
 
@@ -1640,7 +1641,7 @@ static BOOL ShowTextPreview(NSURL *file, NSError **error)
 {
 	static NSPanel *panel;
 	NSRect frame = panel ? panel.contentView.bounds : NSMakeRect(0, 0, 760, 520);
-	ScintillaView *view = [[ScintillaView alloc] initWithFrame:frame];
+	ScintillaView *view = [[EditorTextView alloc] initWithFrame:frame];
 	if (!LoadEditorPreview(view, file, EditorResources.shared, error))
 		return NO;
 	if (!panel)

@@ -4,7 +4,7 @@
 
 #import "../EditorPreview.h"
 #import "../EditorResources.h"
-#import "ScintillaView.h"
+#import "../EditorTextView.h"
 
 @interface MacpadTextPreviewController : NSViewController <QLPreviewingController>
 @end
@@ -16,7 +16,7 @@
 
 - (void)loadView
 {
-	self.view = [[ScintillaView alloc] initWithFrame:NSMakeRect(0, 0, 760, 520)];
+	self.view = [[EditorTextView alloc] initWithFrame:NSMakeRect(0, 0, 760, 520)];
 	self.preferredContentSize = self.view.frame.size;
 	// The extension is nested in the containing app's Contents/PlugIns directory.
 	NSURL *appURL = NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent

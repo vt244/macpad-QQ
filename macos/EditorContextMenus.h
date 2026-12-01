@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #import <Cocoa/Cocoa.h>
-#import "ScintillaView.h"
+#import "EditorTextView.h"
 
 @class EditorDocument;
 
@@ -11,6 +11,6 @@ NSColor *EditorTabColor(NSInteger index);
 void EditorCopyText(NSString *text);
 NSMenuItem *EditorFindMenuCommandByID(NSMenu *menu, NSString *identifier);
 
-@interface EditorContextView : ScintillaView
+@interface EditorContextView : EditorTextView
 @property(nonatomic, weak) EditorDocument *document;
 @end
