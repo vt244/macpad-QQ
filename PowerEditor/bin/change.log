@@ -1,3 +1,10 @@
+macpadqq by vt244 0.4-beta
+
+ - Added native scrolling momentum for trackpads and Magic Mouse on macOS.
+ - Updated the product name shown in About and licensing information.
+ - Fixed the Bash function list after quoted here-documents and added Structured Text styles to 21 themes.
+ - Ported upstream Windows editor fixes for menus, panels, tabs, autocomplete, and shutdown.
+
 macpadqq 0.3-beta
 
  - Added read-only text previews with syntax highlighting and line numbers on macOS.
