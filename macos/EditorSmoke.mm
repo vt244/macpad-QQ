@@ -1496,7 +1496,7 @@ int RunSmokeTest(void)
 	[resources chooseTranslation:translation];
 	if (!Check([[resources label:@"file" fallback:@"File"] isEqualToString:@"Файл"], "apply Russian menu labels"))
 		return 1;
-	if (!Check([[resources label:@"app-about" fallback:@"About macpadqq"] hasPrefix:@"О программе"] &&
+	if (!Check([[resources label:@"app-about" fallback:@"About macpadqq by vt244"] isEqualToString:@"О программе macpadqq by vt244"] &&
 		![[resources label:@"edit-comment" fallback:@"Comment/Uncomment"] isEqualToString:@"Comment/Uncomment"],
 		"apply both native and upstream Russian menu labels"))
 		return 1;

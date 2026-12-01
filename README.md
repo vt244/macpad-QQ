@@ -1,8 +1,8 @@
-# macpadqq
+# macpadqq by vt244
 
 [![macpadqq logo](docs/assets/macpadqq-logo.png)](docs/assets/macpadqq-logo.png)
 
-macpadqq is a native macOS code and text editor. It is an independent fork of
+macpadqq by vt244 is a native macOS code and text editor. It is an independent fork of
 Notepad++, originally created by Don Ho and developed by its contributors.
 The macOS port uses AppKit for the interface, Scintilla Cocoa for editing,
 and Lexilla for syntax highlighting. [Upstream project](https://github.com/notepad-plus-plus/notepad-plus-plus)
@@ -102,7 +102,7 @@ editor events, AppKit panels and multiple menu commands.
 
 ## License and contributions
 
-The editor is distributed under the GNU General Public License version 3.
+macpadqq by vt244 is distributed under the GNU General Public License version 3.
 The fork preserves upstream copyright notices. Third-party components, themes
 and artwork have their own attribution and distribution considerations.
 [GPLv3](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

@@ -11,7 +11,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>macpadqq</string>
+	<string>macpadqq by vt244</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>macpadqq by vt244. Based on Notepad++ by Don Ho and contributors.</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon.icns</string>
 	<key>CFBundlePackageType</key>

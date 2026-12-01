@@ -12,16 +12,16 @@
 	<key>pref-eolRepresentation-2</key><string>Текст цветом темы</string>
 	<key>pref-eolRepresentation-3</key><string>Рамка цветом темы</string>
 	<key>42011</key><string>Поменять местами текущую и предыдущую строки</string>
-	<key>app-about</key><string>О программе macpadqq</string>
-	<key>app-license</key><string>Лицензия macpadqq…</string>
-	<key>app-license-title</key><string>Лицензия macpadqq</string>
+	<key>app-about</key><string>О программе macpadqq by vt244</string>
+	<key>app-license</key><string>Лицензия macpadqq by vt244…</string>
+	<key>app-license-title</key><string>Лицензия macpadqq by vt244</string>
 	<key>app-hide</key><string>Скрыть macpadqq</string>
 	<key>app-quit</key><string>Завершить macpadqq</string>
 	<key>app-about-description</key><string>Нативный редактор текста и кода для macOS. Использует Scintilla и Lexilla. Распространяется по лицензии GNU GPL версии 3.</string>
 	<key>app-version</key><string>Версия %@ (сборка %@)</string>
-	<key>app-license-description</key><string>macpadqq распространяется по лицензии GNU GPL версии 3. Ниже приведён её оригинальный текст.</string>
+	<key>app-license-description</key><string>macpadqq by vt244 распространяется по лицензии GNU GPL версии 3. Ниже приведён её оригинальный текст.</string>
 	<key>app-notices</key><string>Авторские права и уведомления…</string>
-	<key>app-notices-title</key><string>Авторские права и уведомления</string>
+	<key>app-notices-title</key><string>Авторские права и уведомления macpadqq by vt244</string>
 	<key>app-license-unavailable</key><string>Не удалось открыть текст лицензии.</string>
 	<key>app-ok</key><string>ОК</string>
 	<key>native-findInProjects</key><string>Найти в проектах…</string>
