@@ -19,7 +19,7 @@
 
 //************ macpadqq version ***************************
 
-#define NOTEPAD_PLUS_VERSION L"macpadqq v0.3-beta"
+#define NOTEPAD_PLUS_VERSION L"macpadqq by vt244 v0.3-beta"
 #define VERSION_PRODUCT_VALUE L"0.3-beta\0"
 #define VERSION_DIGITALVALUE 0, 3, 0, 0
 
