@@ -402,14 +402,63 @@ static bool CheckProjectWorkspace(EditorDocumentController *controller, EditorDo
 	return true;
 }
 
-static bool CheckFunctionList()
+static bool CheckFunctionList(NSURL *test)
 {
 	NSString *python = @"# def ignore():\nclass Example:\n    def method(self):\n        pass\n\ndef outside():\n    pass\n";
 	NSURL *rules = [NSBundle.mainBundle URLForResource:@"python" withExtension:@"xml" subdirectory:@"functionList"];
 	NSArray<EditorFunction *> *symbols = EditorReadFunctions([python dataUsingEncoding:NSUTF8StringEncoding], rules, nil);
-	return Check(symbols.count == 2 && [symbols[0].name isEqualToString:@"method(self)"] &&
+	if (!Check(symbols.count == 2 && [symbols[0].name isEqualToString:@"method(self)"] &&
 		[symbols[0].group isEqualToString:@"Example"] && [symbols[1].name isEqualToString:@"outside()"] &&
-		symbols[1].bytePosition == [python rangeOfString:@"outside"].location, "parse class methods and free functions using the bundled Python XML");
+		symbols[1].bytePosition == [python rangeOfString:@"outside"].location, "parse class methods and free functions using the bundled Python XML"))
+		return false;
+
+	NSURL *fixture = [test URLByAppendingPathComponent:@"quoted_heredoc" isDirectory:YES];
+	NSData *bash = [NSData dataWithContentsOfURL:[fixture URLByAppendingPathComponent:@"unitTest"]];
+	NSData *expected = [NSData dataWithContentsOfURL:[fixture URLByAppendingPathComponent:@"unitTest.expected.result"]];
+	if (!Check(bash.length && expected.length, "load the Bash function list fixture"))
+		return false;
+	NSDictionary *result = [NSJSONSerialization JSONObjectWithData:expected options:0 error:nullptr];
+	rules = [NSBundle.mainBundle URLForResource:@"bash" withExtension:@"xml" subdirectory:@"functionList"];
+	symbols = EditorReadFunctions(bash, rules, nil);
+	return Check([[symbols valueForKey:@"name"] isEqualToArray:result[@"leaves"]],
+		"find Bash functions following quoted here-documents");
+}
+
+static NSEvent *GestureScroll(int deltaY, CGScrollPhase phase, CGMomentumScrollPhase momentum)
+{
+	CGEventRef event = CGEventCreateScrollWheelEvent(nullptr, kCGScrollEventUnitPixel, 1, deltaY);
+	CGEventSetIntegerValueField(event, kCGScrollWheelEventScrollPhase, phase);
+	CGEventSetIntegerValueField(event, kCGScrollWheelEventMomentumPhase, momentum);
+	NSEvent *scroll = [NSEvent eventWithCGEvent:event];
+	CFRelease(event);
+	return scroll;
+}
+
+static bool CheckMomentumScrolling()
+{
+	EditorTextView *editor = [[EditorTextView alloc] initWithFrame:NSMakeRect(0, 0, 300, 150)];
+	editor.string = [@"" stringByPaddingToLength:400 withString:@"text\n" startingAtIndex:0];
+	const auto height = static_cast<int>([editor message:SCI_TEXTHEIGHT wParam:0]);
+	const int small = 3 * height / 5;
+	[editor.content scrollWheel:GestureScroll(-small, kCGScrollPhaseBegan, kCGMomentumScrollPhaseNone)];
+	if (!Check([editor message:SCI_GETFIRSTVISIBLELINE] == 0, "retain a sub-line trackpad delta"))
+		return false;
+	[editor.content scrollWheel:GestureScroll(0, kCGScrollPhaseEnded, kCGMomentumScrollPhaseNone)];
+	auto momentum = GestureScroll(-small, static_cast<CGScrollPhase>(0), kCGMomentumScrollPhaseBegin);
+	if (!Check(momentum.momentumPhase == NSEventPhaseBegan, "construct a macOS momentum event"))
+		return false;
+	[editor.content scrollWheel:momentum];
+	if (!Check([editor message:SCI_GETFIRSTVISIBLELINE] == 1, "scroll after the fingers lift"))
+		return false;
+	[editor.content scrollWheel:GestureScroll(-small, static_cast<CGScrollPhase>(0), kCGMomentumScrollPhaseContinue)];
+	if (!Check([editor message:SCI_GETFIRSTVISIBLELINE] == 1, "retain a sub-line momentum delta"))
+		return false;
+	[editor.content scrollWheel:GestureScroll(-small, static_cast<CGScrollPhase>(0), kCGMomentumScrollPhaseContinue)];
+	if (!Check([editor message:SCI_GETFIRSTVISIBLELINE] == 2, "accumulate small momentum deltas"))
+		return false;
+	[editor.content scrollWheel:GestureScroll(0, static_cast<CGScrollPhase>(0), kCGMomentumScrollPhaseEnd)];
+	[editor.content scrollWheel:GestureScroll(-small, kCGScrollPhaseBegan, kCGMomentumScrollPhaseNone)];
+	return Check([editor message:SCI_GETFIRSTVISIBLELINE] == 2, "start a new gesture without the previous momentum");
 }
 
 static bool CheckDocumentMap(EditorDocumentController *controller, EditorDocument *document)
@@ -1409,7 +1458,7 @@ int RunSmokeTest(void)
 		return 1;
 	EditorResources *resources = EditorResources.shared;
 	NSURL *test = [NSURL fileURLWithPath:directory isDirectory:YES];
-	if (!CheckTools(test))
+	if (!CheckTools(test) || !CheckMomentumScrolling())
 		return 1;
 	NSURL *fixture = [test URLByAppendingPathComponent:@"данные smoke.py"];
 	NSString *source = @"def пример():\r\n    pass\r\n";
@@ -1484,7 +1533,7 @@ int RunSmokeTest(void)
 	[resources chooseTranslation:translation];
 	if (!Check([[resources label:@"file" fallback:@"File"] isEqualToString:@"Файл"], "apply Russian menu labels"))
 		return 1;
-	if (!Check([[resources label:@"app-about" fallback:@"About macpadqq"] hasPrefix:@"О программе"] &&
+	if (!Check([[resources label:@"app-about" fallback:@"About macpadqq by vt244"] isEqualToString:@"О программе macpadqq by vt244"] &&
 		![[resources label:@"edit-comment" fallback:@"Comment/Uncomment"] isEqualToString:@"Comment/Uncomment"],
 		"apply both native and upstream Russian menu labels"))
 		return 1;
@@ -1594,7 +1643,7 @@ int RunSmokeTest(void)
 		return 1;
 	if (!CheckProjectWorkspace(controller, second, test))
 		return 1;
-	if (!CheckFunctionList() || !CheckDocumentMap(controller, second) || !CheckInsertPanels())
+	if (!CheckFunctionList(test) || !CheckDocumentMap(controller, second) || !CheckInsertPanels())
 		return 1;
 	if (!CheckSplitTabs(controller, second, document))
 		return 1;

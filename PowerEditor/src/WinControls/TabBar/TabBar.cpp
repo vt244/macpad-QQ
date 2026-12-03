@@ -717,6 +717,15 @@ LRESULT TabBarPlus::runProc(HWND hwnd, UINT Message, WPARAM wParam, LPARAM lPara
 			return TRUE;
 		}
 
+		case WM_SETFOCUS:
+		{
+			if (grabFocus())
+			{
+				return 0;
+			}
+			break;
+		}
+
 		case WM_MOUSEWHEEL:
 		{
 			// ..............................................................................
@@ -1206,6 +1215,12 @@ LRESULT TabBarPlus::runProc(HWND hwnd, UINT Message, WPARAM wParam, LPARAM lPara
 		{
 			if (wParam == VK_LCONTROL)
 				::SetCursor(::LoadCursor(_hInst, MAKEINTRESOURCE(IDC_DRAG_PLUS_TAB)));
+			return 0;
+		}
+
+		case WM_MBUTTONDOWN:
+		{
+			// to not grab focus
 			return 0;
 		}
 

@@ -101,7 +101,7 @@ using namespace std;
 
 chrono::steady_clock::duration g_pluginsLoadingTime{};
 
-enum tb_stat {tb_saved, tb_unsaved, tb_ro, tb_monitored};
+enum tb_stat {tb_saved, tb_unsaved, tb_ro, tb_rosys, tb_monitored};
 #define DIR_LEFT true
 #define DIR_RIGHT false
 
@@ -966,6 +966,8 @@ void Notepad_plus::killAllChildren()
     _mainDocTab.destroy();
     _subDocTab.destroy();
 
+	MainFileManager.releaseAllDocuments(); // must be done before destroying the Scintilla views
+
 	_mainEditView.destroy();
     _subEditView.destroy();
 	_invisibleEditView.destroy();
@@ -1004,12 +1006,8 @@ bool Notepad_plus::saveGUIParams()
 
 	if (_findReplaceDlg.getHSelf() != NULL)
 	{
-		::GetWindowPlacement(_findReplaceDlg.getHSelf(), &posInfo);
-
-		nppGUI._findWindowPos.left = posInfo.rcNormalPosition.left;
-		nppGUI._findWindowPos.top = posInfo.rcNormalPosition.top;
-		nppGUI._findWindowPos.right = posInfo.rcNormalPosition.right;
-		nppGUI._findWindowPos.bottom = posInfo.rcNormalPosition.bottom;
+		// Screen coordinates, as expected by SetWindowPos in FindReplaceDlg::doDialog
+		::GetWindowRect(_findReplaceDlg.getHSelf(), &nppGUI._findWindowPos);
 	}
 
 	saveDockingParams();
@@ -5120,7 +5118,7 @@ void Notepad_plus::undockUserDlg()
     (ScintillaEditView::getUserDefineDlg())->display();
 }
 
-void Notepad_plus::docOpenInNewInstance(FileTransferMode mode, int x, int y)
+void Notepad_plus::docOpenInNewInstance(FileTransferMode mode, const POINT* pos)
 {
 	BufferID bufferID = _pEditView->getCurrentBufferID();
 	Buffer * buf = MainFileManager.getBufferByID(bufferID);
@@ -5134,20 +5132,12 @@ void Notepad_plus::docOpenInNewInstance(FileTransferMode mode, int x, int y)
 	cmdLine += L"\"";
 	cmdLine += L" \"$(FULL_CURRENT_PATH)\" -multiInst -nosession";
 
-	if (x)
+	if (pos)
 	{
-		wchar_t pX[10]{};
-		_itow(x, pX, 10);
 		cmdLine += L" -x";
-		cmdLine += pX;
-	}
-
-	if (y)
-	{
-		wchar_t pY[10]{};
-		_itow(y, pY, 10);
+		cmdLine += to_wstring(pos->x);
 		cmdLine += L" -y";
-		cmdLine += pY;
+		cmdLine += to_wstring(pos->y);
 	}
 
 	LangType lt = buf->getLangType();
@@ -6031,14 +6021,14 @@ void Notepad_plus::getTaskListInfo(TaskListInfo *tli)
 	{
 		BufferID bufID = _pDocTab->getBufferByIndex(i);
 		Buffer * b = MainFileManager.getBufferByID(bufID);
-		int status = b->isMonitoringOn()?tb_monitored:(b->isReadOnly()?tb_ro:(b->isDirty()?tb_unsaved:tb_saved));
+		int status = b->isMonitoringOn() ? tb_monitored : (b->getFileReadOnly() ? tb_rosys : b->getUserReadOnly() ? tb_ro : (b->isDirty() ? tb_unsaved : tb_saved));
 		tli->_tlfsLst.push_back(TaskLstFnStatus(currentView(), i, b->getFullPathName(), status, (void *)bufID, b->getDocColorId()));
 	}
 	for (int i = 0 ; i < nonCurrentNbDoc ; ++i)
 	{
 		BufferID bufID = _pNonDocTab->getBufferByIndex(i);
 		Buffer * b = MainFileManager.getBufferByID(bufID);
-		int status = b->isMonitoringOn()?tb_monitored:(b->isReadOnly()?tb_ro:(b->isDirty()?tb_unsaved:tb_saved));
+		int status = b->isMonitoringOn()?tb_monitored:(b->getFileReadOnly() ? tb_rosys : b->getUserReadOnly() ? tb_ro : (b->isDirty() ? tb_unsaved : tb_saved));
 		tli->_tlfsLst.push_back(TaskLstFnStatus(otherView(), i, b->getFullPathName(), status, (void *)bufID, b->getDocColorId()));
 	}
 }
@@ -7472,6 +7462,9 @@ bool Notepad_plus::reloadLang()
 	updateCommandShortcuts();
 
 	_accelerator.updateFullMenu();
+
+	// The menu updates above clear the Encoding marks: set them again
+	checkUnicodeMenuItems();
 
 	_scintaccelerator.updateKeys();
 

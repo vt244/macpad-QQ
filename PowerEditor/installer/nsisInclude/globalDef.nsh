@@ -17,7 +17,7 @@
 
 ; Define the application name
 !define APPNAME "Notepad++" ; Windows install and registry identity
-!define APPDISPLAYNAME "macpadqq"
+!define APPDISPLAYNAME "macpadqq by vt244"
 
 ; ------------------------------------------------------------------------
 ; Get Notepad++ version from the notepad++ binary
@@ -30,7 +30,7 @@
 	!getdllversion "..\bin\notepad++.exe" nppVer_
 !endif
 
-!define APPVERSION		"0.3-beta"
+!define APPVERSION		"0.4-beta"
 !define VERSION_MAJOR		${nppVer_1}			; 7
 !define VERSION_MINOR		${nppVer_2}			; 5
 
@@ -48,7 +48,7 @@
 
 !define APPNAMEANDVERSION	"${APPDISPLAYNAME} v${APPVERSION}"
 !define CompanyName		"Don HO don.h@free.fr"
-!define Description		"macpadqq source code editor"
+!define Description		"macpadqq by vt244 source code editor"
 !define Version		"${nppVer_1}.${nppVer_2}.${nppVer_3}.${nppVer_4}"
 !define ProdVer		"${APPVERSION}"
 !define LegalCopyright		"Copyleft 1998-2026 by Don HO"

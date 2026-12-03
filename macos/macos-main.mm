@@ -18,6 +18,7 @@
 #import "EditorResources.h"
 #import "EditorRun.h"
 #import "EditorSettings.h"
+#import "EditorTextView.h"
 #import "Scintilla.h"
 #import "ScintillaView.h"
 
@@ -365,8 +366,8 @@ static void AddCharacterSets(NSMenu *menu)
 - (void)buildMenu
 {
 	NSMenu *main = [[NSMenu alloc] initWithTitle:@""];
-	NSMenu *application = AddMenu(main, @"macpadqq");
-	AddItem(application, Label(@"app-about", @"About macpadqq"), @selector(showAbout:), @"", self);
+	NSMenu *application = AddMenu(main, @"macpadqq by vt244");
+	AddItem(application, Label(@"app-about", @"About macpadqq by vt244"), @selector(showAbout:), @"", self);
 	AddItem(application, Label(@"app-license", @"License…"), @selector(showLicense:), @"", self);
 	AddItem(application, Label(@"48011", @"Preferences…"), @selector(showPreferences:), @",", self);
 	[application addItem:NSMenuItem.separatorItem];
@@ -778,7 +779,7 @@ static void AddCharacterSets(NSMenu *menu)
 	AddItem(window, Label(@"native-zoomWindow", @"Zoom"), @selector(performZoom:), @"");
 	AddItem(window, Label(@"native-openTabs", @"Manage Open Tabs…"), @selector(showTabManager:), @"", self);
 	NSMenu *help = AddMenu(main, @"?");
-	AddItem(help, Label(@"app-about", @"About macpadqq"), @selector(showAbout:), @"", self);
+	AddItem(help, Label(@"app-about", @"About macpadqq by vt244"), @selector(showAbout:), @"", self);
 	AddItem(help, Label(@"app-license", @"License…"), @selector(showLicense:), @"", self);
 	EditorApplyShortcuts(main);
 	// AppKit adds system editing services to the menu bar. Keep the in-window menu scoped to editor commands.
@@ -1640,7 +1641,7 @@ static BOOL ShowTextPreview(NSURL *file, NSError **error)
 {
 	static NSPanel *panel;
 	NSRect frame = panel ? panel.contentView.bounds : NSMakeRect(0, 0, 760, 520);
-	ScintillaView *view = [[ScintillaView alloc] initWithFrame:frame];
+	ScintillaView *view = [[EditorTextView alloc] initWithFrame:frame];
 	if (!LoadEditorPreview(view, file, EditorResources.shared, error))
 		return NO;
 	if (!panel)
@@ -1721,7 +1722,7 @@ static NSScrollView *LegalTextView(NSString *contents)
 	NSString *contents = license ? [NSString stringWithContentsOfURL:license encoding:NSUTF8StringEncoding error:nullptr] : nil;
 	NSAlert *alert = [NSAlert new];
 	alert.icon = NSApp.applicationIconImage;
-	alert.messageText = Label(@"app-license-title", @"macpadqq License");
+	alert.messageText = Label(@"app-license-title", @"macpadqq by vt244 License");
 	[alert addButtonWithTitle:Label(@"app-ok", @"OK")];
 	if (!contents.length)
 	{
@@ -1730,7 +1731,7 @@ static NSScrollView *LegalTextView(NSString *contents)
 		return;
 	}
 	alert.informativeText = Label(@"app-license-description",
-		@"macpadqq is distributed under version 3 of the GNU GPL. The original license text follows.");
+		@"macpadqq by vt244 is distributed under version 3 of the GNU GPL. The original license text follows.");
 	NSRange heading = [contents rangeOfString:@"GNU GENERAL PUBLIC LICENSE"];
 	alert.accessoryView = LegalTextView(heading.location == NSNotFound ? contents : [contents substringFromIndex:heading.location]);
 	[alert addButtonWithTitle:Label(@"app-notices", @"Copyright and Notices…")];
@@ -1742,7 +1743,7 @@ static NSScrollView *LegalTextView(NSString *contents)
 		NSString *combined = attribution.length ? [NSString stringWithFormat:@"%@\n\n%@", upstream, attribution] : upstream;
 		NSAlert *credits = [NSAlert new];
 		credits.icon = NSApp.applicationIconImage;
-		credits.messageText = Label(@"app-notices-title", @"Copyright and Notices");
+		credits.messageText = Label(@"app-notices-title", @"macpadqq by vt244 Copyright and Notices");
 		credits.accessoryView = LegalTextView(combined);
 		[credits addButtonWithTitle:Label(@"app-ok", @"OK")];
 		[credits runModal];
@@ -1757,13 +1758,13 @@ static NSScrollView *LegalTextView(NSString *contents)
 	NSString *build = [bundle objectForInfoDictionaryKey:@"CFBundleVersion"];
 	NSAlert *about = [NSAlert new];
 	about.icon = NSApp.applicationIconImage;
-	about.messageText = EditorUIString(@"macpadqq");
+	about.messageText = [bundle objectForInfoDictionaryKey:@"CFBundleDisplayName"];
 	NSString *versionLine = [NSString stringWithFormat:Label(@"app-version", @"Version %@ (build %@)"), version, build];
 	NSString *description = Label(@"app-about-description",
 		@"Native text and code editor for macOS. Built with Scintilla and Lexilla and distributed under version 3 of the GNU GPL.");
 	about.informativeText = [NSString stringWithFormat:@"%@\n\n%@", versionLine, description];
 	[about addButtonWithTitle:Label(@"app-ok", @"OK")];
-	[about addButtonWithTitle:Label(@"app-license", @"macpadqq License…")];
+	[about addButtonWithTitle:Label(@"app-license", @"macpadqq by vt244 License…")];
 	if ([about runModal] == NSAlertSecondButtonReturn)
 		[self showLicense:nil];
 }

@@ -3,11 +3,11 @@
 #import "EditorContextMenus.h"
 #import "EditorPanelChrome.h"
 #import "EditorResources.h"
-#import "ScintillaView.h"
+#import "EditorTextView.h"
 
 #include <vector>
 
-@interface ResultEditor : ScintillaView
+@interface ResultEditor : EditorTextView
 @property(nonatomic, copy) NSMenu *(^resultMenu)(NSEvent *);
 @end
 
