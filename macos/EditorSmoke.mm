@@ -28,6 +28,7 @@
 
 #include "SciLexer.h"
 #include "BoostRegexSearch.h"
+#include <atomic>
 #include <cstdlib>
 
 static bool Check(bool condition, const char *description)
@@ -83,6 +84,10 @@ static bool CheckControlFrames(NSView *form, const char *description)
 
 @interface EditorDocument (LayoutSmoke)
 - (void)showSearchMode:(NSInteger)mode;
+@end
+
+@interface EditorDocumentController (SearchSmoke)
+- (NSArray<EditorProjectWorkspace *> *)projectWorkspaces;
 @end
 
 static bool CheckFindLayouts(EditorDocument *document)
@@ -237,7 +242,15 @@ static bool CheckLiveLabelsAndContrast(EditorDocument *document, EditorDocument 
 		item.representedObject = url;
 		[NSApp sendAction:NSSelectorFromString(@"selectTranslation:") to:NSApp.delegate from:item];
 	};
+	auto windowMenuStartsWithFile = ^BOOL {
+		NSStackView *menu = [document.chrome valueForKey:@"menus"];
+		NSButton *first = (NSButton *)menu.arrangedSubviews.firstObject;
+		return [first.title isEqualToString:[resources label:@"file" fallback:@"File"]] &&
+			[NSApp.mainMenu.itemArray.firstObject.submenu indexOfItemWithTarget:NSApp.delegate
+				andAction:NSSelectorFromString(@"showAbout:")] >= 0;
+	};
 	selectLanguage(nil);
+	BOOL menuStartsWithFile = windowMenuStartsWithFile();
 	[document toggleDocumentList:nil];
 	NSWindow *window = document.windowControllers.firstObject.window;
 	NSTableView *table = (NSTableView *)ViewWithIdentifier(window, @"open-documents");
@@ -258,6 +271,7 @@ static bool CheckLiveLabelsAndContrast(EditorDocument *document, EditorDocument 
 	}) != nil;
 	query.stringValue = @"pending query";
 	selectLanguage(originalTranslation);
+	menuStartsWithFile &= windowMenuStartsWithFile();
 	BOOL localized = [[findTool accessibilityLabel] hasPrefix:@"Найти"] &&
 		[[table tableColumnWithIdentifier:@"document"].title isEqualToString:@"Имя"] &&
 		[[query accessibilityLabel] hasPrefix:@"Найти"] && [query.stringValue isEqualToString:@"pending query"] &&
@@ -278,6 +292,7 @@ static bool CheckLiveLabelsAndContrast(EditorDocument *document, EditorDocument 
 	[document applyTheme];
 	return Check(singular, "show the English singular match count") &&
 		Check(localized, "relabel the existing toolbar, document list and Find dialog without losing the query") &&
+		Check(menuStartsWithFile, "start the window menu with File and keep About in the system application menu") &&
 		Check(contrast, "use high-contrast text on active and inactive tabs in the default dark theme");
 }
 
@@ -543,6 +558,29 @@ static bool CheckSplitTabs(EditorDocumentController *controller, EditorDocument 
 	return true;
 }
 
+static bool CheckConcurrentSearch()
+{
+	NSData *text = [@"TODO пример12\n" dataUsingEncoding:NSUTF8StringEncoding];
+	NSArray *sources = @[[[EditorSearchSource alloc] initWithName:@"Unsaved" url:nil document:nil
+		utf8:text range:NSMakeRange(NSNotFound, 0)]];
+	std::atomic_bool passed{true};
+	auto *result = &passed;
+	dispatch_apply(24, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t iteration) {
+		@autoreleasepool
+		{
+			BOOL invalid = iteration % 2 == 0;
+			NSError *error = nil;
+			EditorSearchReport *report = SearchSources(sources, invalid ? @"[" : @"(?<=TODO )([а-я]+)(\\d+)", nil,
+				SCFIND_REGEXP, @"$2-$1", nil, &error);
+			if (invalid ? report != nil || error == nil :
+				error != nil || report.hits != 1 || ![report.files.firstObject.matches.firstObject.replacementBytes
+					isEqualToData:[@"12-пример" dataUsingEncoding:NSUTF8StringEncoding]])
+				result->store(false, std::memory_order_relaxed);
+		}
+	});
+	return Check(passed.load(std::memory_order_relaxed), "perform valid and invalid regex searches concurrently on first use");
+}
+
 static bool CheckSearchScopes(EditorDocument *document, NSURL *test)
 {
 	NSString *text = @"match\nother\nmatch\n";
@@ -593,6 +631,67 @@ static bool CheckSearchScopes(EditorDocument *document, NSURL *test)
 		return false;
 	[field.delegate control:field textView:[[NSTextView alloc] initWithFrame:NSZeroRect] doCommandBySelector:@selector(cancelOperation:)];
 	[editor message:SCI_UNDO];
+	return true;
+}
+
+static bool CheckInvalidRegex(EditorDocumentController *controller, EditorDocument *document, NSURL *test)
+{
+	NSURL *project = [test URLByAppendingPathComponent:@"regex-test-project.xml"];
+	NSString *xml = @"<NotepadPlus><Project name='Regex test'><File name='search-source.txt'/></Project></NotepadPlus>";
+	EditorProjectWorkspace *workspace = controller.projectWorkspaces.firstObject;
+	NSDictionary *original = workspace.snapshot;
+	if (!Check([xml writeToURL:project atomically:YES encoding:NSUTF8StringEncoding error:nullptr] &&
+		[workspace readFromURL:project error:nullptr], "prepare a project for invalid regex search"))
+		return false;
+
+	[document showSearchMode:0];
+	NSWindow *panel = document.windowForSheet.childWindows.lastObject;
+	NSComboBox *query = (NSComboBox *)ViewWithIdentifier(panel, @"find-text");
+	NSButton *regex = (NSButton *)[document valueForKey:@"regularExpression"];
+	NSTextField *status = (NSTextField *)[document valueForKey:@"searchStatus"];
+	auto click = ^BOOL (NSInteger tag) {
+		NSButton *button = (NSButton *)ViewMatching(panel.contentView, ^BOOL(NSView *view) {
+			return [view isKindOfClass:NSButton.class] && !view.hidden && [(NSButton *)view tag] == tag &&
+				[(NSButton *)view action] == NSSelectorFromString(@"performSearch:");
+		});
+		[button performClick:nil];
+		return button != nil;
+	};
+	if (!Check(query && regex && status, "open the Find dialog for invalid regex"))
+		return false;
+	if (regex.state == NSControlStateValueOff)
+		[regex performClick:nil];
+
+	query.stringValue = @"[";
+	NSString *error = [EditorResources.shared label:@"search-invalidRegex"
+		fallback:[EditorResources.shared label:@"find-status-invalid-re" fallback:@"Invalid regular expression."]];
+	ScintillaView *editor = document.editor;
+	const NSRange previousSelection = editor.selectedRangePositions;
+	for (NSInteger tag : {0, 1, 10})
+		if (!Check(click(tag) && [status.stringValue isEqualToString:error] &&
+			NSEqualRanges(editor.selectedRangePositions, previousSelection), "diagnose invalid regex in Find Next, Find Previous and Count"))
+			return false;
+	query.stringValue = @"xyzzy-regex-test";
+	if (!Check(click(0) && ![status.stringValue isEqualToString:error] &&
+		[editor message:SCI_GETSTATUS] == SC_STATUS_OK, "clear regex error for a valid pattern with no matches"))
+		return false;
+
+	for (NSInteger tag : {11, 12, 5})
+	{
+		[document showSearchMode:tag == 5 ? 4 : 0];
+		query.stringValue = @"[";
+		if (!Check(click(tag), "start a batch search with an invalid regex"))
+			return false;
+		NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+		while ([document valueForKey:@"fileSearch"] && deadline.timeIntervalSinceNow > 0)
+			[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+		if (!Check(panel.visible && [status.stringValue isEqualToString:@"Invalid regular expression."],
+			"report invalid regex without closing the Find panel in current document, open tabs and projects"))
+			return false;
+	}
+	[regex performClick:nil];
+	[panel close];
+	[workspace restore:original];
 	return true;
 }
 
@@ -1458,7 +1557,7 @@ int RunSmokeTest(void)
 		return 1;
 	EditorResources *resources = EditorResources.shared;
 	NSURL *test = [NSURL fileURLWithPath:directory isDirectory:YES];
-	if (!CheckTools(test) || !CheckMomentumScrolling())
+	if (!CheckConcurrentSearch() || !CheckTools(test) || !CheckMomentumScrolling())
 		return 1;
 	NSURL *fixture = [test URLByAppendingPathComponent:@"данные smoke.py"];
 	NSString *source = @"def пример():\r\n    pass\r\n";
@@ -1647,7 +1746,7 @@ int RunSmokeTest(void)
 		return 1;
 	if (!CheckSplitTabs(controller, second, document))
 		return 1;
-	if (!CheckSearchScopes(second, test))
+	if (!CheckSearchScopes(second, test) || !CheckInvalidRegex(controller, second, test))
 		return 1;
 	if (!CheckEditingCommands())
 		return 1;

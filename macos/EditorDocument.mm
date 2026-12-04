@@ -4994,6 +4994,16 @@ static void RememberSearchHistory(NSString *value, NSString *key)
 	_searchStatus.stringValue = message;
 }
 
+- (BOOL)showSearchRegexError
+{
+	if ([self.editor message:SCI_GETSTATUS] != SC_STATUS_WARN_REGEX)
+		return NO;
+	[self setSearchStatus:[EditorResources.shared label:@"search-invalidRegex"
+		fallback:[EditorResources.shared label:@"find-status-invalid-re" fallback:@"Invalid regular expression."]]
+		style:@"Find status: Not found"];
+	return YES;
+}
+
 - (void)showReplacementCount:(NSUInteger)count
 {
 	NSString *message = [EditorResources.shared label:count == 1 ? @"find-status-replaceall-1-replaced" : @"find-status-replaceall-nb-replaced"
@@ -5362,8 +5372,8 @@ static void RememberSearchHistory(NSString *value, NSString *key)
 	[pause.source message:SCI_STOPRECORD];
 	switch (sender.tag)
 	{
-		case 0: [self findNext:nil]; break;
-		case 1: [self findPrevious:nil]; break;
+		case 0: [self findNext:nil]; return;
+		case 1: [self findPrevious:nil]; return;
 		case 2: [self replaceNextWith:replacement]; break;
 		case 3: [self replaceAll:replacement]; break;
 		case 5:
@@ -5380,10 +5390,7 @@ static void RememberSearchHistory(NSString *value, NSString *key)
 				all:sender.tag != 11 projects:NO];
 			return;
 	}
-	if ([self.editor message:SCI_GETSTATUS] == SC_STATUS_WARN_REGEX)
-		[self setSearchStatus:[EditorResources.shared label:@"search-invalidRegex"
-			fallback:[EditorResources.shared label:@"find-status-invalid-re" fallback:@"Invalid regular expression."]]
-			style:@"Find status: Not found"];
+	[self showSearchRegexError];
 }
 
 static void ClearMark(ScintillaView *editor, int indicator)
@@ -5753,6 +5760,7 @@ static std::pair<sptr_t, sptr_t> TokenRange(ScintillaView *editor)
 		[self showSearchMode:0];
 		return;
 	}
+	[self.editor message:SCI_SETSTATUS wParam:SC_STATUS_OK];
 	const NSRange scope = self.searchScope;
 	const auto lower = static_cast<sptr_t>(scope.location), upper = static_cast<sptr_t>(NSMaxRange(scope));
 	auto end = forward ? upper : lower;
@@ -5760,11 +5768,14 @@ static std::pair<sptr_t, sptr_t> TokenRange(ScintillaView *editor)
 	BOOL skipEmpty = start == _lastEmptyMatch && [self.editor message:SCI_GETSELECTIONEMPTY];
 	auto next = skipEmpty && start != end ? [self.editor message:forward ? SCI_POSITIONAFTER : SCI_POSITIONBEFORE wParam:start] : start;
 	auto result = skipEmpty && start == end ? -1 : [self searchFrom:next to:end];
-	const BOOL wrapped = result < 0 && (!_searchPanel || _wrapSearch.state == NSControlStateValueOn) && start != (forward ? lower : upper);
+	const BOOL wrapped = result == -1 && [self.editor message:SCI_GETSTATUS] != SC_STATUS_WARN_REGEX &&
+		(!_searchPanel || _wrapSearch.state == NSControlStateValueOn) && start != (forward ? lower : upper);
 	if (wrapped)
 		result = [self searchFrom:forward ? lower : upper to:start];
 	if (result < 0)
 	{
+		if ([self showSearchRegexError])
+			return;
 		[self setSearchStatus:[EditorResources.shared label:@"search-noMatches" fallback:@"No matches found."]
 			style:@"Find status: Not found"];
 		NSBeep();
@@ -5788,7 +5799,8 @@ static std::pair<sptr_t, sptr_t> TokenRange(ScintillaView *editor)
 	const auto lower = static_cast<sptr_t>(scope.location), upper = static_cast<sptr_t>(NSMaxRange(scope));
 	auto selection = std::clamp([self.editor message:SCI_GETSELECTIONSTART], lower, upper);
 	auto start = [self searchFrom:selection to:upper];
-	if (start < 0 && selection > lower && (!_searchPanel || _wrapSearch.state == NSControlStateValueOn))
+	if (start == -1 && [self.editor message:SCI_GETSTATUS] != SC_STATUS_WARN_REGEX &&
+		selection > lower && (!_searchPanel || _wrapSearch.state == NSControlStateValueOn))
 		start = [self searchFrom:lower to:selection];
 	if (start < 0)
 	{
