@@ -17,6 +17,7 @@
 #import "EditorPrinting.h"
 #import "EditorResources.h"
 #import "EditorRun.h"
+#import "EditorSearchBuffer.h"
 #import "EditorSettings.h"
 #import "EditorTextView.h"
 #import "Scintilla.h"
@@ -1823,6 +1824,7 @@ int main(int argc, const char *argv[])
 		}
 		if (options.settingsPath.isAbsolutePath)
 			setenv("MACPAD_DATA_DIR", options.settingsPath.fileSystemRepresentation, 1);
+		EditorPrepareSearch();
 		NSApplication *app = MacpadApplication.sharedApplication;
 		__attribute__((objc_precise_lifetime)) EditorDocumentController *documents = [[EditorDocumentController alloc] init];
 		documents.launchOptions = options;

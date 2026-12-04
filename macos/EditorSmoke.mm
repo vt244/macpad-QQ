@@ -28,6 +28,7 @@
 
 #include "SciLexer.h"
 #include "BoostRegexSearch.h"
+#include <atomic>
 #include <cstdlib>
 
 static bool Check(bool condition, const char *description)
@@ -545,6 +546,29 @@ static bool CheckSplitTabs(EditorDocumentController *controller, EditorDocument 
 			return false;
 	}
 	return true;
+}
+
+static bool CheckConcurrentSearch()
+{
+	NSData *text = [@"TODO пример12\n" dataUsingEncoding:NSUTF8StringEncoding];
+	NSArray *sources = @[[[EditorSearchSource alloc] initWithName:@"Unsaved" url:nil document:nil
+		utf8:text range:NSMakeRange(NSNotFound, 0)]];
+	std::atomic_bool passed{true};
+	auto *result = &passed;
+	dispatch_apply(24, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t iteration) {
+		@autoreleasepool
+		{
+			BOOL invalid = iteration % 2 == 0;
+			NSError *error = nil;
+			EditorSearchReport *report = SearchSources(sources, invalid ? @"[" : @"(?<=TODO )([а-я]+)(\\d+)", nil,
+				SCFIND_REGEXP, @"$2-$1", nil, &error);
+			if (invalid ? report != nil || error == nil :
+				error != nil || report.hits != 1 || ![report.files.firstObject.matches.firstObject.replacementBytes
+					isEqualToData:[@"12-пример" dataUsingEncoding:NSUTF8StringEncoding]])
+				result->store(false, std::memory_order_relaxed);
+		}
+	});
+	return Check(passed.load(std::memory_order_relaxed), "perform valid and invalid regex searches concurrently on first use");
 }
 
 static bool CheckSearchScopes(EditorDocument *document, NSURL *test)
@@ -1523,7 +1547,7 @@ int RunSmokeTest(void)
 		return 1;
 	EditorResources *resources = EditorResources.shared;
 	NSURL *test = [NSURL fileURLWithPath:directory isDirectory:YES];
-	if (!CheckTools(test) || !CheckMomentumScrolling())
+	if (!CheckConcurrentSearch() || !CheckTools(test) || !CheckMomentumScrolling())
 		return 1;
 	NSURL *fixture = [test URLByAppendingPathComponent:@"данные smoke.py"];
 	NSString *source = @"def пример():\r\n    pass\r\n";

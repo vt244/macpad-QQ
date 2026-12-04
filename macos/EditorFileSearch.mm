@@ -30,6 +30,7 @@
 #include "PerLine.h"
 #include "CharClassify.h"
 #include "Decoration.h"
+#include "CaseConvert.h"
 #include "CaseFolder.h"
 #include "Document.h"
 
@@ -143,6 +144,14 @@ NSArray<EditorSearchReport *> *SearchReportsRemovingRows(NSArray<EditorSearchRep
 
 // The upstream Boost.Regex adapter keeps its last diagnostic in a process-wide string.
 static std::mutex RegexMutex;
+
+void EditorPrepareSearch()
+{
+	// Scintilla lazily initializes its shared Unicode table without synchronization.
+	// Prepare it before the editor or any background search can use it.
+	using namespace Scintilla::Internal;
+	ConverterFor(CaseConversion::fold);
+}
 
 std::shared_ptr<Scintilla::Internal::Document> EditorSearchBuffer(NSData *utf8)
 {
