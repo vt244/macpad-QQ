@@ -242,7 +242,15 @@ static bool CheckLiveLabelsAndContrast(EditorDocument *document, EditorDocument 
 		item.representedObject = url;
 		[NSApp sendAction:NSSelectorFromString(@"selectTranslation:") to:NSApp.delegate from:item];
 	};
+	auto windowMenuStartsWithFile = ^BOOL {
+		NSStackView *menu = [document.chrome valueForKey:@"menus"];
+		NSButton *first = (NSButton *)menu.arrangedSubviews.firstObject;
+		return [first.title isEqualToString:[resources label:@"file" fallback:@"File"]] &&
+			[NSApp.mainMenu.itemArray.firstObject.submenu indexOfItemWithTarget:NSApp.delegate
+				andAction:NSSelectorFromString(@"showAbout:")] >= 0;
+	};
 	selectLanguage(nil);
+	BOOL menuStartsWithFile = windowMenuStartsWithFile();
 	[document toggleDocumentList:nil];
 	NSWindow *window = document.windowControllers.firstObject.window;
 	NSTableView *table = (NSTableView *)ViewWithIdentifier(window, @"open-documents");
@@ -263,6 +271,7 @@ static bool CheckLiveLabelsAndContrast(EditorDocument *document, EditorDocument 
 	}) != nil;
 	query.stringValue = @"pending query";
 	selectLanguage(originalTranslation);
+	menuStartsWithFile &= windowMenuStartsWithFile();
 	BOOL localized = [[findTool accessibilityLabel] hasPrefix:@"Найти"] &&
 		[[table tableColumnWithIdentifier:@"document"].title isEqualToString:@"Имя"] &&
 		[[query accessibilityLabel] hasPrefix:@"Найти"] && [query.stringValue isEqualToString:@"pending query"] &&
@@ -283,6 +292,7 @@ static bool CheckLiveLabelsAndContrast(EditorDocument *document, EditorDocument 
 	[document applyTheme];
 	return Check(singular, "show the English singular match count") &&
 		Check(localized, "relabel the existing toolbar, document list and Find dialog without losing the query") &&
+		Check(menuStartsWithFile, "start the window menu with File and keep About in the system application menu") &&
 		Check(contrast, "use high-contrast text on active and inactive tabs in the default dark theme");
 }
 

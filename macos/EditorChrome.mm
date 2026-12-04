@@ -525,9 +525,11 @@ static EditorTabStrip *TabStrip(BOOL other)
 - (void)refreshMenus
 {
 	RemoveItems(_menus);
-	for (NSMenuItem *item in NSApp.mainMenu.itemArray)
+	NSArray<NSMenuItem *> *items = NSApp.mainMenu.itemArray;
+	// The first item is the AppKit application menu.
+	for (NSMenuItem *item in items)
 	{
-		if (!item.submenu || [item.title isEqualToString:@"macpadqq"])
+		if (!item.submenu || item == items.firstObject)
 			continue;
 		ChromeButton *button = Button(item.title, self, @selector(showMenu:));
 		button.popup = [item.representedObject isKindOfClass:NSMenu.class] ? item.representedObject : item.submenu;
