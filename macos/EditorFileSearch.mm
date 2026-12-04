@@ -183,8 +183,12 @@ NSInteger SearchEditorTarget(ScintillaView *editor, NSString *query, NSUInteger 
 	std::unique_lock lock(RegexMutex, std::defer_lock);
 	if (flags & SCFIND_REGEXP)
 		lock.lock();
-	return [editor message:SCI_SEARCHINTARGET wParam:[query lengthOfBytesUsingEncoding:NSUTF8StringEncoding]
+	const auto result = [editor message:SCI_SEARCHINTARGET wParam:[query lengthOfBytesUsingEncoding:NSUTF8StringEncoding]
 		lParam:reinterpret_cast<sptr_t>(query.UTF8String)];
+	// The Boost adapter reports regex errors as positions below -1.
+	if ((flags & SCFIND_REGEXP) && result < -1)
+		[editor message:SCI_SETSTATUS wParam:SC_STATUS_WARN_REGEX];
+	return result;
 }
 
 static NSError *SearchError(NSURL *url, NSInteger code, NSString *description)
@@ -471,6 +475,7 @@ EditorSearchReport *SearchSources(NSArray<EditorSearchSource *> *sources, NSStri
 	EditorSearchReport *report = [EditorSearchReport new];
 	report.query = query;
 	NSMutableArray<EditorSearchFile *> *files = [NSMutableArray array];
+	NSError *failure = nil;
 	for (EditorSearchSource *source in sources)
 	{
 		if (progress.cancelled)
@@ -500,9 +505,9 @@ EditorSearchReport *SearchSources(NSArray<EditorSearchSource *> *sources, NSStri
 				continue;
 			}
 			++report.searchedFiles;
-			NSArray<EditorSearchMatch *> *matches = SearchSnapshot(source.url, utf8, query, flags, replacement, source.range, source.lines, progress, error);
+			NSArray<EditorSearchMatch *> *matches = SearchSnapshot(source.url, utf8, query, flags, replacement, source.range, source.lines, progress, &failure);
 			if (!matches)
-				return nil;
+				break;
 			if (!matches.count)
 				continue;
 			for (EditorSearchMatch *match in matches)
@@ -523,6 +528,12 @@ EditorSearchReport *SearchSources(NSArray<EditorSearchSource *> *sources, NSStri
 			[files addObject:file];
 			report.hits += matches.count;
 		}
+	}
+	if (failure)
+	{
+		if (error)
+			*error = failure;
+		return nil;
 	}
 	report.files = files;
 	return progress.cancelled ? nil : report;
