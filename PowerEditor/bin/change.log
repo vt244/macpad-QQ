@@ -1,3 +1,10 @@
+macpadqq by vt244 0.5-beta
+
+ - Fixed crashes when searching the current document, open tabs or projects with an invalid regular expression on macOS.
+ - Report invalid regular expressions in the macOS Find dialog.
+ - Prevent a crash when the first macOS searches run concurrently.
+ - Reuse system brushes and the window DPI when starting the Windows editor.
+
 macpadqq by vt244 0.4-beta
 
  - Added native scrolling momentum for trackpads and Magic Mouse on macOS.
