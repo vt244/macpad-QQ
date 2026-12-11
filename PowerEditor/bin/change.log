@@ -1,3 +1,11 @@
+macpadqq by vt244 0.6-beta
+
+ - Fixed menu and editor shortcuts on the Russian keyboard layout on macOS.
+ - Fixed Windows path completion for names containing CJK characters.
+ - Improved crash dumps and recovery of unsaved documents on Windows.
+ - Restored the priority of user-defined languages over built-in languages with the same name on Windows.
+ - Save Windows preferences and user-defined languages when their dialogs close.
+
 macpadqq by vt244 0.5-beta
 
  - Fixed crashes when searching the current document, open tabs or projects with an invalid regular expression on macOS.

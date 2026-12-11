@@ -19,9 +19,9 @@
 
 //************ macpadqq version ***************************
 
-#define NOTEPAD_PLUS_VERSION L"macpadqq by vt244 v0.5-beta"
-#define VERSION_PRODUCT_VALUE L"0.5-beta\0"
-#define VERSION_DIGITALVALUE 0, 5, 0, 0
+#define NOTEPAD_PLUS_VERSION L"macpadqq by vt244 v0.6-beta"
+#define VERSION_PRODUCT_VALUE L"0.6-beta\0"
+#define VERSION_DIGITALVALUE 0, 6, 0, 0
 
 // Upstream compatibility versions for Windows plugin checks, API and updater.
 #define VERSION_NPP_COMPATIBILITY_VALUE L"8.9.9.1"
