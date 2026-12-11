@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#import <Carbon/Carbon.h>
+
 #import "EditorDocument.h"
 #import "EditorChrome.h"
 #import "EditorCompletion.h"
@@ -1150,6 +1152,48 @@ static bool CheckTools(NSURL *test)
 		"keep paths as individual arguments in quoted and unquoted Run placeholders");
 }
 
+static bool CheckRussianShortcuts(EditorDocumentController *controller)
+{
+	[controller newDocument:nil];
+	EditorDocument *document = controller.focusedDocument;
+	ScintillaView *editor = document.editor;
+	if (!Check([editor.window makeFirstResponder:editor.content], "focus the editor for Russian keyboard input"))
+		return false;
+
+	auto sendKey = ^(NSEventModifierFlags modifiers) {
+		NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:modifiers
+			timestamp:0 windowNumber:editor.window.windowNumber context:nil
+			characters:@"т" charactersIgnoringModifiers:@"т" isARepeat:NO keyCode:kVK_ANSI_N];
+		[NSApp sendEvent:event];
+	};
+	// On the Russian layout, the same physical key produces т and triggers Command-N.
+	const NSUInteger documentCount = controller.documents.count;
+	sendKey(NSEventModifierFlagCommand);
+	if (!Check(controller.documents.count == documentCount + 1, "invoke New with Command-N on the Russian layout"))
+		return false;
+	[controller.focusedDocument close];
+	if (!Check(controller.focusedDocument == document && [editor.window makeFirstResponder:editor.content],
+		"restore focus to the editor after closing the new tab"))
+		return false;
+
+	EditorResources *resources = EditorResources.shared;
+	NSDictionary *previous = [resources setting:@"shortcuts" fallback:@{}];
+	[resources setSetting:@{@"scintilla/2300": @{@"key": @"n", @"modifiers": @(NSEventModifierFlagControl)}}
+		forName:@"shortcuts"];
+	[editor setStringProperty:SCI_SETTEXT parameter:0 value:@"first\nsecond"];
+	[editor message:SCI_SETSEL wParam:0 lParam:0];
+	sendKey(NSEventModifierFlagControl);
+	[resources setSetting:previous forName:@"shortcuts"];
+	const bool shortcutWorked = [editor message:SCI_LINEFROMPOSITION wParam:[editor message:SCI_GETCURRENTPOS]] == 1;
+
+	[editor message:SCI_GOTOPOS wParam:6];
+	sendKey(0);
+	const bool inputWorked = [editor.string isEqualToString:@"first\nтsecond"];
+	[document close];
+	return Check(shortcutWorked, "invoke a custom Scintilla shortcut on the Russian layout") &&
+		Check(inputWorked, "type Cyrillic text with no shortcut modifiers");
+}
+
 static bool CheckExtendedPort(NSURL *test, EditorDocumentController *controller)
 {
 	EditorResources *resources = EditorResources.shared;
@@ -1377,7 +1421,8 @@ static bool CheckCharacterSet(NSURL *test, EditorDocumentController *controller)
 
 void RunWorkspaceLifecycleTest(BOOL restore)
 {
-	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC),
+	const bool testFullScreen = !restore && [NSProcessInfo.processInfo.environment[@"MACPAD_TEST_FULLSCREEN"] isEqualToString:@"1"];
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (testFullScreen ? 20 : 8) * NSEC_PER_SEC),
 		dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
 			Check(false, "quit through AppKit after saving the workspace without an unsaved-document prompt");
 			std::exit(1);
@@ -1425,26 +1470,63 @@ void RunWorkspaceLifecycleTest(BOOL restore)
 
 		NSWindow *window = document.windowControllers.firstObject.window;
 		NSButton *close = [window standardWindowButton:NSWindowCloseButton];
-		[close performClick:nil];
-		NSURL *checkpoint = [EditorResources.shared.profile URLByAppendingPathComponent:@"recovery/workspace.plist"];
-		NSData *data = [NSData dataWithContentsOfURL:checkpoint];
-		NSDictionary *snapshot = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:nullptr error:nullptr] : nil;
-		NSArray *tabs = snapshot[@"documents"];
-		if (!Check(!window.visible && controller.documents.count == 2 && tabs.count == 2 &&
-			[tabs[0][@"unsavedUTF8"] isEqual:[draft dataUsingEncoding:NSUTF8StringEncoding]] &&
-			[tabs[1][@"unsavedUTF8"] isEqual:[edited dataUsingEncoding:NSUTF8StringEncoding]],
-			"close the workspace via the title bar and immediately checkpoint both tabs"))
-		{
-			NSLog(@"close action=%@ target=%@ visible=%d tab count=%lu checkpoint tabs=%@",
-				NSStringFromSelector(close.action), close.target, window.visible, controller.documents.count, tabs);
-			std::exit(1);
-		}
+		auto checkClosedWorkspace = ^{
+			NSURL *checkpoint = [EditorResources.shared.profile URLByAppendingPathComponent:@"recovery/workspace.plist"];
+			NSData *data = [NSData dataWithContentsOfURL:checkpoint];
+			NSDictionary *snapshot = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:nullptr error:nullptr] : nil;
+			NSArray *tabs = snapshot[@"documents"];
+			if (!Check(!window.visible && controller.documents.count == 2 && tabs.count == 2 &&
+				[tabs[0][@"unsavedUTF8"] isEqual:[draft dataUsingEncoding:NSUTF8StringEncoding]] &&
+				[tabs[1][@"unsavedUTF8"] isEqual:[edited dataUsingEncoding:NSUTF8StringEncoding]],
+				"close the workspace via the title bar and immediately checkpoint both tabs"))
+			{
+				NSLog(@"close action=%@ target=%@ visible=%d tab count=%lu checkpoint tabs=%@",
+					NSStringFromSelector(close.action), close.target, window.visible, controller.documents.count, tabs);
+				std::exit(1);
+			}
 
-		[NSApp.delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
-		if (!Check(window.visible && controller.focusedDocument == document && controller.documents.count == 2 &&
-			[document.editor message:SCI_GETSELECTIONEND] == 7, "reopen the same tabs and selection from the Dock"))
-			std::exit(1);
-		[close performClick:nil];
+			[NSApp.delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
+			if (!Check(window.visible && controller.focusedDocument == document && controller.documents.count == 2 &&
+				[document.editor message:SCI_GETSELECTIONEND] == 7, "reopen the same tabs and selection from the Dock"))
+				std::exit(1);
+			[close performClick:nil];
+			[NSApp terminate:nil];
+		};
+		if (testFullScreen)
+		{
+			NSNotificationCenter *notifications = NSNotificationCenter.defaultCenter;
+			__block id didEnter = nil;
+			__block id didExit = nil;
+			didEnter = [notifications addObserverForName:NSWindowDidEnterFullScreenNotification object:window queue:nil
+				usingBlock:^(NSNotification *notification) {
+					[NSNotificationCenter.defaultCenter removeObserver:didEnter];
+					didEnter = nil;
+					dispatch_async(dispatch_get_main_queue(), ^{
+						[[window standardWindowButton:NSWindowCloseButton] performClick:nil];
+					});
+				}];
+			didExit = [notifications addObserverForName:NSWindowDidExitFullScreenNotification object:window queue:nil
+				usingBlock:^(NSNotification *notification) {
+					[NSNotificationCenter.defaultCenter removeObserver:didExit];
+					didExit = nil;
+					dispatch_async(dispatch_get_main_queue(), ^{
+						if (!Check(!window.visible && !(window.styleMask & NSWindowStyleMaskFullScreen),
+							"leave the full-screen Space and hide the workspace after clicking close"))
+							std::exit(1);
+						puts("Passed: title-bar close exits native full screen and hides the workspace.");
+						checkClosedWorkspace();
+					});
+				}];
+			[NSApp activateIgnoringOtherApps:YES];
+			[window makeKeyAndOrderFront:nil];
+			[window toggleFullScreen:nil];
+		}
+		else
+		{
+			[close performClick:nil];
+			checkClosedWorkspace();
+		}
+		return;
 	}
 	[NSApp terminate:nil];
 }
@@ -2083,7 +2165,7 @@ int RunSmokeTest(void)
 	if (!Check([workspace startAtDirectory:recoveryDirectory] && ![otherInstance startAtDirectory:recoveryDirectory],
 		"prevent another instance from overwriting the same recovery workspace"))
 		return 1;
-	if (!CheckExtendedPort(test, controller) || !CheckFinderService(test, controller) ||
+	if (!CheckRussianShortcuts(controller) || !CheckExtendedPort(test, controller) || !CheckFinderService(test, controller) ||
 		!CheckPreviewLanguages() || !CheckStatusBar(test, controller))
 		return 1;
 	puts("Passed: toolbar XML, localized dialogs, shortcuts import, Windows path mappings, print-to-PDF and plugin ABI v3.");

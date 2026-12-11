@@ -50,8 +50,9 @@ static void HighlightPair(ScintillaView *view, bool enabled);
 static NSUInteger NextUntitledNumber = 1;
 static uint64_t NextRuntimeDocumentID = 1;
 
-@interface EditorWindowController : NSWindowController
+@interface EditorWindowController : NSWindowController <NSWindowDelegate>
 @property(nonatomic, copy) NSString *titleSuffix;
+- (BOOL)exitFullScreenBeforeClosing;
 @end
 
 @interface EditorDocumentWindow : NSWindow
@@ -63,10 +64,68 @@ static uint64_t NextRuntimeDocumentID = 1;
 @end
 
 @implementation EditorWindowController
+{
+	BOOL _fullScreenTransition;
+	BOOL _closeAfterFullScreen;
+}
+
 - (NSString *)windowTitleForDocumentDisplayName:(NSString *)displayName
 {
 	NSString *title = [super windowTitleForDocumentDisplayName:displayName];
 	return self.titleSuffix.length ? [NSString stringWithFormat:@"%@ — %@", title, self.titleSuffix] : title;
+}
+
+- (BOOL)exitFullScreenBeforeClosing
+{
+	NSWindow *window = self.window;
+	if (!_fullScreenTransition && !(window.styleMask & NSWindowStyleMaskFullScreen))
+		return NO;
+	_closeAfterFullScreen = YES;
+	if (!_fullScreenTransition)
+		[window toggleFullScreen:nil];
+	return YES;
+}
+
+- (void)windowWillEnterFullScreen:(NSNotification *)notification
+{
+	_fullScreenTransition = YES;
+}
+
+- (void)windowWillExitFullScreen:(NSNotification *)notification
+{
+	_fullScreenTransition = YES;
+}
+
+- (void)windowDidEnterFullScreen:(NSNotification *)notification
+{
+	_fullScreenTransition = NO;
+	if (_closeAfterFullScreen)
+		[self.window toggleFullScreen:nil];
+}
+
+- (void)completeFullScreenExit
+{
+	_fullScreenTransition = NO;
+	if (!_closeAfterFullScreen)
+		return;
+	_closeAfterFullScreen = NO;
+	[self.window performClose:nil];
+}
+
+- (void)windowDidExitFullScreen:(NSNotification *)notification
+{
+	[self completeFullScreenExit];
+}
+
+- (void)windowDidFailToEnterFullScreen:(NSWindow *)window
+{
+	[self completeFullScreenExit];
+}
+
+- (void)windowDidFailToExitFullScreen:(NSWindow *)window
+{
+	_fullScreenTransition = NO;
+	_closeAfterFullScreen = NO;
 }
 @end
 
@@ -1664,6 +1723,9 @@ static void ReadSessionView(pugi::xml_node file, ScintillaView *editor)
 {
 	if (self.attachedSheet)
 		return;
+	// Ordering out a full-screen window immediately can leave an empty Space behind.
+	if ([(EditorWindowController *)self.windowController exitFullScreenBeforeClosing])
+		return;
 	EditorDocumentController *controller = (EditorDocumentController *)NSDocumentController.sharedDocumentController;
 	[controller finishWorkspaceRecovery];
 	[self orderOut:sender];
@@ -2174,6 +2236,7 @@ static void ApplyPreferencesToView(ScintillaView *view)
 	EditorWindowController *windowController = [[EditorWindowController alloc] initWithWindow:window];
 	windowController.titleSuffix = launch.titleSuffix;
 	[self addWindowController:windowController];
+	window.delegate = windowController;
 	[self applyTheme];
 	[self loadEditor];
 	if (launch.fullReadOnly)

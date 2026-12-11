@@ -19,9 +19,9 @@
 
 //************ macpadqq version ***************************
 
-#define NOTEPAD_PLUS_VERSION L"macpadqq by vt244 v0.5-beta"
-#define VERSION_PRODUCT_VALUE L"0.5-beta\0"
-#define VERSION_DIGITALVALUE 0, 5, 0, 0
+#define NOTEPAD_PLUS_VERSION L"macpadqq by vt244 v0.6-beta"
+#define VERSION_PRODUCT_VALUE L"0.6-beta\0"
+#define VERSION_DIGITALVALUE 0, 6, 0, 0
 
 // Upstream compatibility versions for Windows plugin checks, API and updater.
 #define VERSION_NPP_COMPATIBILITY_VALUE L"8.9.9.1"
@@ -764,6 +764,9 @@
 	#define NPPM_INTERNAL_DISABLESELECTEDTEXTDRAGDROP   (NOTEPADPLUS_USER_INTERNAL + 113)
 	#define NPPM_INTERNAL_INCSEARCHBARPOSITION          (NOTEPADPLUS_USER_INTERNAL + 114)
 	#define NPPM_INTERNAL_REFRESHDOCLISTORDER           (NOTEPADPLUS_USER_INTERNAL + 115)
+	#define NPPM_INTERNAL_SAVESETTINGS                  (NOTEPADPLUS_USER_INTERNAL + 116) // This message is used to save settings, and the wParam is used to specify which settings to save. The lParam is not used.
+		#define SAVESETTINGS_PREFERENCES                0x01
+		#define SAVESETTINGS_UDL                        0x02
 
 
 // See Notepad_plus_msgs.h
