@@ -39,7 +39,7 @@ set_target_properties(macpad PROPERTIES OUTPUT_NAME "macpadqq")
 target_compile_options(macpad PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 target_include_directories(macpad PRIVATE "${root}/PowerEditor/src/pugixml" "${root}/PowerEditor/src/uchardet" "${sci}/src")
 target_link_libraries(macpad PRIVATE editor "-framework Cocoa" "-framework QuartzCore" "-framework CoreText"
-	"-framework CoreGraphics" "-framework UniformTypeIdentifiers")
+	"-framework CoreGraphics" "-framework UniformTypeIdentifiers" "-framework Carbon")
 
 add_executable(TextPreview quick-look/TextPreview.mm EditorPreview.mm EditorResources.mm EditorText.mm EditorTextView.mm ${detector_sources})
 target_compile_options(TextPreview PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc;-fapplication-extension>)

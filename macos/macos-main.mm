@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #import <Cocoa/Cocoa.h>
+#import <Carbon/Carbon.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <cstring>
@@ -26,6 +27,51 @@
 int RunSmokeTest(void);
 void RunWorkspaceLifecycleTest(BOOL restore);
 
+static NSEvent *LatinShortcutEvent(NSEvent *event)
+{
+	const auto flags = event.modifierFlags;
+	if (!(flags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption)))
+		return nil;
+
+	NSString *original = event.charactersIgnoringModifiers;
+	if (original.length != 1)
+		return nil;
+	const unichar character = [original characterAtIndex:0];
+	if (character < 0x21 || character >= NSUpArrowFunctionKey)
+		return nil;
+
+	// Non-Latin layouts can also move ASCII punctuation, such as the slash key.
+	if (character < 0x7f)
+	{
+		TISInputSourceRef layout = TISCopyCurrentKeyboardLayoutInputSource();
+		const bool isASCII = !layout || TISGetInputSourceProperty(layout, kTISPropertyInputSourceIsASCIICapable) == kCFBooleanTrue;
+		if (layout)
+			CFRelease(layout);
+		if (isASCII)
+			return nil;
+	}
+
+	TISInputSourceRef layout = TISCopyCurrentASCIICapableKeyboardLayoutInputSource();
+	if (!layout)
+		return nil;
+	auto data = static_cast<CFDataRef>(TISGetInputSourceProperty(layout, kTISPropertyUnicodeKeyLayoutData));
+	UniChar key = 0;
+	UniCharCount length = 0;
+	UInt32 deadKey = 0;
+	const UInt32 shift = (flags & NSEventModifierFlagShift) ? shiftKey >> 8 : 0;
+	if (data)
+		UCKeyTranslate(reinterpret_cast<const UCKeyboardLayout *>(CFDataGetBytePtr(data)), event.keyCode,
+			kUCKeyActionDown, shift, LMGetKbdType(), kUCKeyTranslateNoDeadKeysMask, &deadKey, 1, &length, &key);
+	CFRelease(layout);
+	if (length != 1 || key < 0x21 || key >= 0x7f || key == character)
+		return nil;
+
+	NSString *shortcut = [NSString stringWithCharacters:&key length:1];
+	return [NSEvent keyEventWithType:event.type location:event.locationInWindow modifierFlags:flags
+		timestamp:event.timestamp windowNumber:event.windowNumber context:nil
+		characters:shortcut charactersIgnoringModifiers:shortcut isARepeat:event.isARepeat keyCode:event.keyCode];
+}
+
 @interface MacpadApplication : NSApplication
 @end
 
@@ -42,15 +88,31 @@ void RunWorkspaceLifecycleTest(BOOL restore);
 		return;
 	if (event.type == NSEventTypeFlagsChanged && !(event.modifierFlags & NSEventModifierFlagControl))
 		[documents finishRecentTabSwitch:YES];
-	if (event.type == NSEventTypeKeyDown && !self.modalWindow && !event.window.attachedSheet)
+	if (event.type == NSEventTypeKeyDown)
 	{
-		ScintillaView *editor = documents.focusedDocument.editor;
+		const bool canRunEditorCommands = !self.modalWindow && !event.window.attachedSheet;
+		ScintillaView *editor = canRunEditorCommands ? documents.focusedDocument.editor : nil;
+		NSEvent *shortcut = LatinShortcutEvent(event);
 		if (editor && event.window.firstResponder == editor.content)
-			if (unsigned int command = EditorScintillaCommandForEvent(event))
+		{
+			unsigned int command = EditorScintillaCommandForEvent(event);
+			if (!command && shortcut)
+				command = EditorScintillaCommandForEvent(shortcut);
+			if (command)
 			{
 				[editor message:command];
 				return;
 			}
+		}
+		if (shortcut)
+		{
+			if (canRunEditorCommands && ([self.mainMenu performKeyEquivalent:event] ||
+				[self.mainMenu performKeyEquivalent:shortcut]))
+				return;
+			// Option can produce text. Only pass the translated key on for Command or Control.
+			if (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl))
+				event = shortcut;
+		}
 	}
 	[super sendEvent:event];
 }

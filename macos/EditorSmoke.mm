@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#import <Carbon/Carbon.h>
+
 #import "EditorDocument.h"
 #import "EditorChrome.h"
 #import "EditorCompletion.h"
@@ -1150,6 +1152,48 @@ static bool CheckTools(NSURL *test)
 		"keep paths as individual arguments in quoted and unquoted Run placeholders");
 }
 
+static bool CheckRussianShortcuts(EditorDocumentController *controller)
+{
+	[controller newDocument:nil];
+	EditorDocument *document = controller.focusedDocument;
+	ScintillaView *editor = document.editor;
+	if (!Check([editor.window makeFirstResponder:editor.content], "focus the editor for Russian keyboard input"))
+		return false;
+
+	auto sendKey = ^(NSEventModifierFlags modifiers) {
+		NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:modifiers
+			timestamp:0 windowNumber:editor.window.windowNumber context:nil
+			characters:@"т" charactersIgnoringModifiers:@"т" isARepeat:NO keyCode:kVK_ANSI_N];
+		[NSApp sendEvent:event];
+	};
+	// On the Russian layout, the same physical key produces т and triggers Command-N.
+	const NSUInteger documentCount = controller.documents.count;
+	sendKey(NSEventModifierFlagCommand);
+	if (!Check(controller.documents.count == documentCount + 1, "invoke New with Command-N on the Russian layout"))
+		return false;
+	[controller.focusedDocument close];
+	if (!Check(controller.focusedDocument == document && [editor.window makeFirstResponder:editor.content],
+		"restore focus to the editor after closing the new tab"))
+		return false;
+
+	EditorResources *resources = EditorResources.shared;
+	NSDictionary *previous = [resources setting:@"shortcuts" fallback:@{}];
+	[resources setSetting:@{@"scintilla/2300": @{@"key": @"n", @"modifiers": @(NSEventModifierFlagControl)}}
+		forName:@"shortcuts"];
+	[editor setStringProperty:SCI_SETTEXT parameter:0 value:@"first\nsecond"];
+	[editor message:SCI_SETSEL wParam:0 lParam:0];
+	sendKey(NSEventModifierFlagControl);
+	[resources setSetting:previous forName:@"shortcuts"];
+	const bool shortcutWorked = [editor message:SCI_LINEFROMPOSITION wParam:[editor message:SCI_GETCURRENTPOS]] == 1;
+
+	[editor message:SCI_GOTOPOS wParam:6];
+	sendKey(0);
+	const bool inputWorked = [editor.string isEqualToString:@"first\nтsecond"];
+	[document close];
+	return Check(shortcutWorked, "invoke a custom Scintilla shortcut on the Russian layout") &&
+		Check(inputWorked, "type Cyrillic text with no shortcut modifiers");
+}
+
 static bool CheckExtendedPort(NSURL *test, EditorDocumentController *controller)
 {
 	EditorResources *resources = EditorResources.shared;
@@ -2083,7 +2127,7 @@ int RunSmokeTest(void)
 	if (!Check([workspace startAtDirectory:recoveryDirectory] && ![otherInstance startAtDirectory:recoveryDirectory],
 		"prevent another instance from overwriting the same recovery workspace"))
 		return 1;
-	if (!CheckExtendedPort(test, controller) || !CheckFinderService(test, controller) ||
+	if (!CheckRussianShortcuts(controller) || !CheckExtendedPort(test, controller) || !CheckFinderService(test, controller) ||
 		!CheckPreviewLanguages() || !CheckStatusBar(test, controller))
 		return 1;
 	puts("Passed: toolbar XML, localized dialogs, shortcuts import, Windows path mappings, print-to-PDF and plugin ABI v3.");
