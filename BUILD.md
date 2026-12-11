@@ -27,14 +27,12 @@ the app with its corresponding source.
 
 ### Prepare a GitHub release
 
-1. Resolve the app icon and theme redistribution terms recorded in
-   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-2. Run the macOS workflow for the exact commit to release. Download its
+1. Run the macOS workflow for the exact commit to release. Download its
    `macpadqq-macOS-with-source` artifact and extract it.
-3. Verify both archives with `shasum -a 256 -c SHA256SUMS`. The archive
+2. Verify both archives with `shasum -a 256 -c SHA256SUMS`. The archive
    `macpadqq-macOS.zip` contains the app and its license notices.
    `macpadqq-source.zip` contains the source from the same commit.
-4. Attach both archives and `SHA256SUMS` to a draft release whose tag
+3. Attach both archives and `SHA256SUMS` to a draft release whose tag
    points to that commit. Keep the source available alongside the app.
    If the release app is signed with Developer ID and notarized separately,
    recreate its archive and regenerate the checksum before publishing.

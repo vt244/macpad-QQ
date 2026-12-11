@@ -35,9 +35,9 @@ in the source and the application bundle. [LICENSE](LICENSE)
   a CC BY-NC-SA 3.0 notice. Preserve its attribution and observe the
   noncommercial terms unless the author clarifies the grant.
   [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/)
-- **Deep Black**, **Ruby Blue** and **Vibrant Ink** use the unspecific wording
-  “GNU Free License” in their original notices. The name and version of the
-  intended license remain to be confirmed before public redistribution.
+- **Deep Black**, **Ruby Blue** and **Vibrant Ink** identify their license as
+  “GNU Free License” in their original notices. The notices give no specific
+  GNU license name or version.
 
 ## Legacy Windows source
 
