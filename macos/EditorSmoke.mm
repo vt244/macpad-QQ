@@ -1421,7 +1421,8 @@ static bool CheckCharacterSet(NSURL *test, EditorDocumentController *controller)
 
 void RunWorkspaceLifecycleTest(BOOL restore)
 {
-	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC),
+	const bool testFullScreen = !restore && [NSProcessInfo.processInfo.environment[@"MACPAD_TEST_FULLSCREEN"] isEqualToString:@"1"];
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (testFullScreen ? 20 : 8) * NSEC_PER_SEC),
 		dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
 			Check(false, "quit through AppKit after saving the workspace without an unsaved-document prompt");
 			std::exit(1);
@@ -1469,26 +1470,63 @@ void RunWorkspaceLifecycleTest(BOOL restore)
 
 		NSWindow *window = document.windowControllers.firstObject.window;
 		NSButton *close = [window standardWindowButton:NSWindowCloseButton];
-		[close performClick:nil];
-		NSURL *checkpoint = [EditorResources.shared.profile URLByAppendingPathComponent:@"recovery/workspace.plist"];
-		NSData *data = [NSData dataWithContentsOfURL:checkpoint];
-		NSDictionary *snapshot = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:nullptr error:nullptr] : nil;
-		NSArray *tabs = snapshot[@"documents"];
-		if (!Check(!window.visible && controller.documents.count == 2 && tabs.count == 2 &&
-			[tabs[0][@"unsavedUTF8"] isEqual:[draft dataUsingEncoding:NSUTF8StringEncoding]] &&
-			[tabs[1][@"unsavedUTF8"] isEqual:[edited dataUsingEncoding:NSUTF8StringEncoding]],
-			"close the workspace via the title bar and immediately checkpoint both tabs"))
-		{
-			NSLog(@"close action=%@ target=%@ visible=%d tab count=%lu checkpoint tabs=%@",
-				NSStringFromSelector(close.action), close.target, window.visible, controller.documents.count, tabs);
-			std::exit(1);
-		}
+		auto checkClosedWorkspace = ^{
+			NSURL *checkpoint = [EditorResources.shared.profile URLByAppendingPathComponent:@"recovery/workspace.plist"];
+			NSData *data = [NSData dataWithContentsOfURL:checkpoint];
+			NSDictionary *snapshot = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:nullptr error:nullptr] : nil;
+			NSArray *tabs = snapshot[@"documents"];
+			if (!Check(!window.visible && controller.documents.count == 2 && tabs.count == 2 &&
+				[tabs[0][@"unsavedUTF8"] isEqual:[draft dataUsingEncoding:NSUTF8StringEncoding]] &&
+				[tabs[1][@"unsavedUTF8"] isEqual:[edited dataUsingEncoding:NSUTF8StringEncoding]],
+				"close the workspace via the title bar and immediately checkpoint both tabs"))
+			{
+				NSLog(@"close action=%@ target=%@ visible=%d tab count=%lu checkpoint tabs=%@",
+					NSStringFromSelector(close.action), close.target, window.visible, controller.documents.count, tabs);
+				std::exit(1);
+			}
 
-		[NSApp.delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
-		if (!Check(window.visible && controller.focusedDocument == document && controller.documents.count == 2 &&
-			[document.editor message:SCI_GETSELECTIONEND] == 7, "reopen the same tabs and selection from the Dock"))
-			std::exit(1);
-		[close performClick:nil];
+			[NSApp.delegate applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
+			if (!Check(window.visible && controller.focusedDocument == document && controller.documents.count == 2 &&
+				[document.editor message:SCI_GETSELECTIONEND] == 7, "reopen the same tabs and selection from the Dock"))
+				std::exit(1);
+			[close performClick:nil];
+			[NSApp terminate:nil];
+		};
+		if (testFullScreen)
+		{
+			NSNotificationCenter *notifications = NSNotificationCenter.defaultCenter;
+			__block id didEnter = nil;
+			__block id didExit = nil;
+			didEnter = [notifications addObserverForName:NSWindowDidEnterFullScreenNotification object:window queue:nil
+				usingBlock:^(NSNotification *notification) {
+					[NSNotificationCenter.defaultCenter removeObserver:didEnter];
+					didEnter = nil;
+					dispatch_async(dispatch_get_main_queue(), ^{
+						[[window standardWindowButton:NSWindowCloseButton] performClick:nil];
+					});
+				}];
+			didExit = [notifications addObserverForName:NSWindowDidExitFullScreenNotification object:window queue:nil
+				usingBlock:^(NSNotification *notification) {
+					[NSNotificationCenter.defaultCenter removeObserver:didExit];
+					didExit = nil;
+					dispatch_async(dispatch_get_main_queue(), ^{
+						if (!Check(!window.visible && !(window.styleMask & NSWindowStyleMaskFullScreen),
+							"leave the full-screen Space and hide the workspace after clicking close"))
+							std::exit(1);
+						puts("Passed: title-bar close exits native full screen and hides the workspace.");
+						checkClosedWorkspace();
+					});
+				}];
+			[NSApp activateIgnoringOtherApps:YES];
+			[window makeKeyAndOrderFront:nil];
+			[window toggleFullScreen:nil];
+		}
+		else
+		{
+			[close performClick:nil];
+			checkClosedWorkspace();
+		}
+		return;
 	}
 	[NSApp terminate:nil];
 }
