@@ -1,3 +1,8 @@
+macpadqq by vt244 0.7-beta
+
+ - Fixed closing the editor window in macOS full-screen mode.
+ - Enabled virtual method override warnings in Windows builds.
+
 macpadqq by vt244 0.6-beta
 
  - Fixed menu and editor shortcuts on the Russian keyboard layout on macOS.
